@@ -9,8 +9,10 @@ import (
 	"log"
 	"math/rand"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -21,7 +23,9 @@ import (
 
 	"github.com/hashicorp/go-set/v3"
 	fwDiag "github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -1094,4 +1098,46 @@ func GetFrameworkTestClient(
 	}
 
 	return client
+}
+
+// GetCustomProviderWithRetryLogic returns a Framework provider backed by a test
+// client configured with custom retry behavior.
+func GetCustomProviderWithRetryLogic(
+	t *testing.T,
+	endpoint string,
+	httpMethod string,
+	statusCode int,
+	errorMessage string,
+	retryCount int,
+	retryWaitTime time.Duration,
+	retryMaxWaitTime time.Duration,
+) provider.Provider {
+	ctx := context.Background()
+	client, err := GetTestClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	urlPath := regexp.MustCompile(endpoint)
+	client.SetRetryCount(retryCount)
+	client.SetRetryWaitTime(retryWaitTime * time.Second)
+	client.SetRetryMaxWaitTime(retryMaxWaitTime * time.Second)
+	client.AddRetryCondition(func(response *http.Response, err error) bool {
+		shouldRetry := response != nil &&
+			response.Request.Method == httpMethod &&
+			urlPath.MatchString(response.Request.URL.Path) &&
+			response.StatusCode == statusCode &&
+			strings.Contains(err.Error(), errorMessage)
+
+		if shouldRetry {
+			tflog.Info(ctx, "Retry condition matched. Another request needed:", map[string]any{
+				"httpMethod": httpMethod,
+				"endpoint":   endpoint,
+			})
+		}
+
+		return shouldRetry
+	})
+
+	return NewFrameworkProviderWithClient(client)
 }

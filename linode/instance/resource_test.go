@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"regexp"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -91,10 +93,20 @@ func TestAccResourceInstance_basic_smoke(t *testing.T) {
 	instanceName := acctest.RandomWithPrefix("tf_test")
 	rootPass := acctest.RandString(64)
 
+	flakyAPIEndpoint := "/networking/firewalls/[0-9]+/devices$"
+	errorMessage := "You are not authorized to create a device for this Firewall"
+	overriddenProvider := acceptance.GetCustomProviderWithRetryLogic(
+		t, flakyAPIEndpoint, http.MethodPost, http.StatusForbidden, errorMessage, 3, 2, 5,
+	)
+
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acceptance.PreCheck(t) },
-		ProtoV6ProviderFactories: acceptance.ProtoV6ProviderFactories,
-		CheckDestroy:             acceptance.CheckInstanceDestroy,
+		PreCheck: func() { acceptance.PreCheck(t) },
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"linode": func() (tfprotov6.ProviderServer, error) {
+				return acceptance.ProtoV6CustomProviderFactories["linode"](overriddenProvider, nil)
+			},
+		},
+		CheckDestroy: acceptance.CheckInstanceDestroy,
 
 		Steps: []resource.TestStep{
 			{

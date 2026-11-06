@@ -6,12 +6,14 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"reflect"
 	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -113,10 +115,21 @@ func TestAccResourceNodeBalancer_basic_smoke(t *testing.T) {
 	resName := "linode_nodebalancer.foobar"
 	nodebalancerName := acctest.RandomWithPrefix("tf_test")
 
+	flakyAPIEndpoint := "/networking/firewalls/[0-9]+/devices$"
+	errorMessage := "You are not authorized to create a device for this Firewall"
+	overriddenProvider := acceptance.GetCustomProviderWithRetryLogic(
+		t, flakyAPIEndpoint, http.MethodPost, http.StatusForbidden, errorMessage, 3, 2, 5,
+	)
+	// Sometimes also /rules fail!
+
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acceptance.PreCheck(t) },
-		ProtoV6ProviderFactories: acceptance.ProtoV6ProviderFactories,
-		CheckDestroy:             checkNodeBalancerDestroy,
+		PreCheck: func() { acceptance.PreCheck(t) },
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"linode": func() (tfprotov6.ProviderServer, error) {
+				return acceptance.ProtoV6CustomProviderFactories["linode"](overriddenProvider, nil)
+			},
+		},
+		CheckDestroy: checkNodeBalancerDestroy,
 
 		Steps: []resource.TestStep{
 			{

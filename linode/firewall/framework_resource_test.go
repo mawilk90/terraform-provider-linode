@@ -6,9 +6,11 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"regexp"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -95,9 +97,20 @@ func TestAccLinodeFirewall_basic(t *testing.T) {
 	name := acctest.RandomWithPrefix("tf_test")
 	devicePrefix := acctest.RandomWithPrefix("tf_test")
 
+	flakyAPIEndpoint := "/networking/firewalls/[0-9]+/rules$"
+	errorMessage := "Unauthorized"
+	overriddenProvider := acceptance.GetCustomProviderWithRetryLogic(
+		t, flakyAPIEndpoint, http.MethodPost, http.StatusForbidden, errorMessage, 3, 2, 5,
+	)
+	// Sometimes also DELETE firewall fails
+
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acceptance.PreCheck(t) },
-		ProtoV6ProviderFactories: acceptance.ProtoV6ProviderFactories,
+		PreCheck: func() { acceptance.PreCheck(t) },
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"linode": func() (tfprotov6.ProviderServer, error) {
+				return acceptance.ProtoV6CustomProviderFactories["linode"](overriddenProvider, nil)
+			},
+		},
 		Steps: []resource.TestStep{
 			{
 				Config: acceptanceTmpl.ProviderNoPoll(t) + tmpl.Basic(t, name, devicePrefix, testRegion),

@@ -6,9 +6,11 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"strconv"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -78,10 +80,20 @@ func TestAccLinodeInterface_public_basic(t *testing.T) {
 
 	label := acctest.RandomWithPrefix("tf-test")
 
+	flakyAPIEndpoint := "/networking/firewalls/[0-9]+/rules$"
+	errorMessage := "Unauthorized"
+	overriddenProvider := acceptance.GetCustomProviderWithRetryLogic(
+		t, flakyAPIEndpoint, http.MethodPost, http.StatusForbidden, errorMessage, 3, 2, 5,
+	)
+
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acceptance.PreCheck(t) },
-		ProtoV6ProviderFactories: acceptance.ProtoV6ProviderFactories,
-		CheckDestroy:             checkInterfaceDestroy,
+		PreCheck: func() { acceptance.PreCheck(t) },
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"linode": func() (tfprotov6.ProviderServer, error) {
+				return acceptance.ProtoV6CustomProviderFactories["linode"](overriddenProvider, nil)
+			},
+		},
+		CheckDestroy: checkInterfaceDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: linodeinstancetmpl.ProviderNoPoll(t) + tmpl.PublicBasic(t, label, testRegion),
@@ -191,10 +203,20 @@ func TestAccLinodeInterface_public_ipv6_only(t *testing.T) {
 
 	label := acctest.RandomWithPrefix("tf-test")
 
+	flakyAPIEndpoint := "linode/instances/[0-9]+/disks$"
+	errorMessage := "Unauthorized"
+	overriddenProvider := acceptance.GetCustomProviderWithRetryLogic(
+		t, flakyAPIEndpoint, http.MethodPost, http.StatusForbidden, errorMessage, 3, 2, 5,
+	)
+
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acceptance.PreCheck(t) },
-		ProtoV6ProviderFactories: acceptance.ProtoV6ProviderFactories,
-		CheckDestroy:             checkInterfaceDestroy,
+		PreCheck: func() { acceptance.PreCheck(t) },
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"linode": func() (tfprotov6.ProviderServer, error) {
+				return acceptance.ProtoV6CustomProviderFactories["linode"](overriddenProvider, nil)
+			},
+		},
+		CheckDestroy: checkInterfaceDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: linodeinstancetmpl.ProviderNoPoll(t) + tmpl.PublicWithIPv6(t, label, testRegion),
@@ -351,10 +373,20 @@ func TestAccLinodeInterface_vpc_basic(t *testing.T) {
 
 	label := acctest.RandomWithPrefix("tf-test")
 
+	flakyAPIEndpoint := "/networking/firewalls/[0-9]+$"
+	errorMessage := "Unauthorized"
+	overriddenProvider := acceptance.GetCustomProviderWithRetryLogic(
+		t, flakyAPIEndpoint, http.MethodPost, http.StatusForbidden, errorMessage, 3, 2, 5,
+	)
+
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acceptance.PreCheck(t) },
-		ProtoV6ProviderFactories: acceptance.ProtoV6ProviderFactories,
-		CheckDestroy:             checkInterfaceDestroy,
+		PreCheck: func() { acceptance.PreCheck(t) },
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"linode": func() (tfprotov6.ProviderServer, error) {
+				return acceptance.ProtoV6CustomProviderFactories["linode"](overriddenProvider, nil)
+			},
+		},
+		CheckDestroy: checkInterfaceDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: linodeinstancetmpl.ProviderNoPoll(t) + tmpl.VPCBasic(t, label, testRegion, "10.0.0.0/24"),
